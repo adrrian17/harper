@@ -2,7 +2,7 @@
 import { Button, Checkbox, CheckIcon, Input, Select, SettingRow } from 'components';
 import type { Dialect } from 'harper.js';
 import { onMount } from 'svelte';
-import { Client } from '$lib/client';
+import { Client, type LintLanguage } from '$lib/client';
 import { DIALECT_OPTIONS } from '../settings-data';
 
 export let onRestartOnboarding: () => void;
@@ -21,6 +21,10 @@ let dialect = 'american';
 let isDialectLoading = true;
 let isDialectSaving = false;
 let dialectError = '';
+let language: LintLanguage = 'en';
+let isLanguageLoading = true;
+let isLanguageSaving = false;
+let languageError = '';
 let isLaunchAtStartupLoading = true;
 let isLaunchAtStartupSaving = false;
 let launchAtStartupError = '';
@@ -41,6 +45,7 @@ let isDebounceSaving = false;
 let debounceError = '';
 
 onMount(() => {
+	void loadLanguage();
 	void loadDialect();
 	void loadLaunchAtStartup();
 	void loadAutoUpdate();
@@ -48,6 +53,10 @@ onMount(() => {
 	void loadDebounceMs();
 
 	const refreshSettings = () => {
+		if (!isLanguageSaving) {
+			void loadLanguage();
+		}
+
 		if (!isDialectSaving) {
 			void loadDialect();
 		}
@@ -75,6 +84,36 @@ onMount(() => {
 		window.removeEventListener('focus', refreshSettings);
 	};
 });
+
+async function loadLanguage() {
+	isLanguageLoading = true;
+	languageError = '';
+
+	try {
+		language = await Client.getLanguage();
+	} catch (error) {
+		languageError = `Unable to load language: ${error}`;
+	} finally {
+		isLanguageLoading = false;
+	}
+}
+
+async function setLanguage(value: LintLanguage) {
+	const previousLanguage = language;
+
+	language = value;
+	isLanguageSaving = true;
+	languageError = '';
+
+	try {
+		await Client.setLanguage(value);
+	} catch (error) {
+		language = previousLanguage;
+		languageError = `Unable to save language: ${error}`;
+	} finally {
+		isLanguageSaving = false;
+	}
+}
 
 async function loadDialect() {
 	isDialectLoading = true;
@@ -387,8 +426,30 @@ function settingsValueToDialect(value: string): Dialect {
         <div class="stanza">
           <div class="eyebrow">Language</div>
           <p class="section-copy">
-            Choose the dialect Harper uses to check spelling and grammar.
+            Choose the language and dialect Harper uses to check spelling and grammar.
           </p>
+          <div class="inline-row">
+            <label for="language">Language:</label>
+            <Select
+              unstyled
+              id="language"
+              class="select wide"
+              disabled={isLanguageLoading || isLanguageSaving}
+              bind:value={language}
+              on:change={(event) =>
+                setLanguage((event.detail.currentTarget as HTMLSelectElement).value as LintLanguage)}
+            >
+              <option value="en">English</option>
+              <option value="es">Español</option>
+            </Select>
+          </div>
+          {#if isLanguageLoading}
+            <p class="result-summary">Loading language...</p>
+          {:else if languageError}
+            <p class="result-summary">{languageError}</p>
+          {:else if isLanguageSaving}
+            <p class="result-summary">Saving language...</p>
+          {/if}
           <div class="inline-row">
             <label for="dialect">English dialect:</label>
             <Select

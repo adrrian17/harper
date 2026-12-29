@@ -140,6 +140,16 @@ export class BinaryModuleImpl {
 		return exported.get_default_lint_config();
 	}
 
+	public async getDefaultLintConfigEsAsJSON(): Promise<string> {
+		const exported = await this.inner!;
+		return exported.get_default_lint_config_es_as_json();
+	}
+
+	public async getDefaultLintConfigEs(): Promise<LintConfig> {
+		const exported = await this.inner!;
+		return exported.get_default_lint_config_es();
+	}
+
 	public async toTitleCase(text: string): Promise<string> {
 		const exported = await this.inner!;
 		return exported.to_title_case(text);
@@ -152,8 +162,11 @@ export class BinaryModuleImpl {
 }
 
 export class SuperBinaryModule extends BinaryModuleImpl {
-	async createLinter(dialect?: Dialect): Promise<WasmLinter> {
+	async createLinter(dialect?: Dialect, language?: 'en' | 'es'): Promise<WasmLinter> {
 		const exported = await this.getBinaryModule();
+		if (language === 'es') {
+			return exported.Linter.new_spanish();
+		}
 		return exported.Linter.new(dialect ?? Dialect.American);
 	}
 

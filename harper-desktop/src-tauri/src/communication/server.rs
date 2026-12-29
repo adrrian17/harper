@@ -63,6 +63,9 @@ where
             Request::GetDialect => Response::GetDialect {
                 dialect: self.config.lock().await.dialect,
             },
+            Request::GetLanguage => Response::GetLanguage {
+                language: self.config.lock().await.language,
+            },
             Request::GetDebounceMs => Response::GetDebounceMs {
                 debounce_ms: self.config.lock().await.debounce_ms,
             },

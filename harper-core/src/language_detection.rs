@@ -9,6 +9,58 @@ pub fn is_doc_likely_english(doc: &Document, dict: &impl Dictionary) -> bool {
     is_likely_english(doc.get_tokens(), doc.get_source(), dict)
 }
 
+pub fn is_doc_likely_spanish(doc: &Document, dict: &impl Dictionary) -> bool {
+    is_likely_spanish(doc.get_tokens(), doc.get_source(), dict)
+}
+
+pub fn is_likely_spanish(toks: &[Token], source: &[char], dict: &impl Dictionary) -> bool {
+    let mut total_words = 0;
+    let mut valid_words = 0;
+    let mut punctuation = 0;
+    let mut unlintable = 0;
+
+    for token in toks {
+        match token.kind {
+            TokenKind::Word(_) => {
+                total_words += 1;
+
+                let word_content = token.get_ch(source);
+                if dict.contains_word(word_content) {
+                    valid_words += 1;
+                }
+            }
+            TokenKind::Punctuation(
+                crate::Punctuation::InvertedQuestion | crate::Punctuation::InvertedBang,
+            ) => (),
+            TokenKind::Punctuation(_) => punctuation += 1,
+            TokenKind::Unlintable => unlintable += 1,
+            _ => (),
+        }
+    }
+
+    if total_words == 0 {
+        return false;
+    }
+
+    if total_words <= 7 && total_words - valid_words > 0 {
+        return false;
+    }
+
+    if unlintable > valid_words {
+        return false;
+    }
+
+    if (punctuation as f32 * 1.25) > valid_words as f32 {
+        return false;
+    }
+
+    if (valid_words as f64 / total_words as f64) < 0.7 {
+        return false;
+    }
+
+    true
+}
+
 /// Check if given tokens are likely intended to represent English.
 pub fn is_likely_english(toks: &[Token], source: &[char], dict: &impl Dictionary) -> bool {
     let mut total_words = 0;
@@ -26,6 +78,9 @@ pub fn is_likely_english(toks: &[Token], source: &[char], dict: &impl Dictionary
                     valid_words += 1;
                 }
             }
+            TokenKind::Punctuation(
+                crate::Punctuation::InvertedQuestion | crate::Punctuation::InvertedBang,
+            ) => (),
             TokenKind::Punctuation(_) => punctuation += 1,
             TokenKind::Unlintable => unlintable += 1,
             _ => (),
@@ -53,9 +108,21 @@ pub fn is_likely_english(toks: &[Token], source: &[char], dict: &impl Dictionary
 
 #[cfg(test)]
 mod tests {
-    use super::is_doc_likely_english;
+    use super::{is_doc_likely_english, is_doc_likely_spanish};
     use crate::Document;
     use crate::spell::FstDictionary;
+
+    fn assert_spanish(source: &'static str) {
+        let dict = FstDictionary::curated_es();
+        let doc = Document::new_plain_english(source, &dict);
+        assert!(is_doc_likely_spanish(&doc, &dict));
+    }
+
+    fn assert_not_spanish(source: &'static str) {
+        let dict = FstDictionary::curated_es();
+        let doc = Document::new_plain_english(source, &dict);
+        assert!(!is_doc_likely_spanish(&doc, &dict));
+    }
 
     fn assert_not_english(source: &'static str) {
         let dict = FstDictionary::curated();
@@ -143,5 +210,30 @@ def fibIter(n):
     #[test]
     fn english_motto() {
         assert_english("I have a simple motto in life");
+    }
+
+    #[test]
+    fn detects_spanish_sentences() {
+        assert_spanish("Esto es español. Esta herramienta debería detectarlo correctamente.");
+        assert_spanish("¿Cómo estás hoy? ¡Qué alegría verte!");
+        assert_spanish("¿Cómo estás?");
+    }
+
+    #[test]
+    fn detects_spanish_with_minor_typos() {
+        assert_spanish(
+            "Esta es una oración válida en español aunque tenga un par de errrores de ortografía.",
+        );
+    }
+
+    #[test]
+    fn rejects_english_as_spanish() {
+        assert_not_spanish("This is definitely English and should not be detected as Spanish.");
+    }
+
+    #[test]
+    fn rejects_code_and_empty_as_spanish() {
+        assert_not_spanish("");
+        assert_not_spanish("#! /bin/bash");
     }
 }

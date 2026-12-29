@@ -81,6 +81,17 @@ where
         }
     }
 
+    pub async fn get_language(
+        &mut self,
+    ) -> Result<crate::config::LintLanguage, ProtocolError> {
+        match self.send_request(Request::GetLanguage).await? {
+            Response::GetLanguage { language } => Ok(language),
+            _ => Err(ProtocolError::UnexpectedResponse {
+                expected: "GetLanguage",
+            }),
+        }
+    }
+
     pub async fn get_debounce_ms(&mut self) -> Result<u64, ProtocolError> {
         match self.send_request(Request::GetDebounceMs).await? {
             Response::GetDebounceMs { debounce_ms } => Ok(debounce_ms),

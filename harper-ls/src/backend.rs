@@ -202,13 +202,33 @@ impl Backend {
     }
 
     async fn generate_global_dictionary(&self) -> Result<MergedDictionary> {
+        let language = self.config.read().await.language;
         let mut dict = MergedDictionary::new();
-        dict.add_dictionary(FstDictionary::curated());
+        match language {
+            crate::config::LintLanguage::En => dict.add_dictionary(FstDictionary::curated()),
+            crate::config::LintLanguage::Es => dict.add_dictionary(FstDictionary::curated_es()),
+        }
         let user_dict = self.load_user_dictionary().await;
         dict.add_dictionary(Arc::new(user_dict));
         let ws_dict = self.load_workspace_dictionary().await;
         dict.add_dictionary(Arc::new(ws_dict));
         Ok(dict)
+    }
+
+    fn build_linter(
+        dict: Arc<MergedDictionary>,
+        dialect: Dialect,
+        language: crate::config::LintLanguage,
+        lint_config: FlatConfig,
+    ) -> LintGroup {
+        match language {
+            crate::config::LintLanguage::En => {
+                LintGroup::new_curated(dict, dialect).with_lint_config(lint_config)
+            }
+            crate::config::LintLanguage::Es => {
+                LintGroup::new_curated_es(dict).with_lint_config(lint_config)
+            }
+        }
     }
 
     async fn generate_file_dictionary(&self, uri: &Uri) -> Result<MergedDictionary> {
@@ -251,6 +271,7 @@ impl Backend {
             markdown_options,
             isolate_english,
             dialect,
+            language,
             max_file_length,
             exclude_patterns,
         ) = {
@@ -260,6 +281,7 @@ impl Backend {
                 config.markdown_options,
                 config.isolate_english,
                 config.dialect,
+                config.language,
                 config.max_file_length,
                 config.exclude_patterns.clone(),
             )
@@ -290,8 +312,8 @@ impl Backend {
 
             DocumentState {
                 ignored_lints,
-                linter: LintGroup::new_curated(dict.clone(), dialect)
-                    .with_lint_config(lint_config.clone()),
+                linter: Self::build_linter(dict.clone(), dialect, language, lint_config.clone()),
+                language,
                 language_id: language_id.map(|v| v.to_string()),
                 dict: dict.clone(),
                 uri: uri.clone(),
@@ -299,11 +321,12 @@ impl Backend {
             }
         });
 
-        if doc_state.dict != dict {
+        if doc_state.dict != dict || doc_state.language != language {
             doc_state.dict = dict.clone();
+            doc_state.language = language;
             info!("Constructing new linter because of modified dictionary.");
             doc_state.linter =
-                LintGroup::new_curated(dict.clone(), dialect).with_lint_config(lint_config.clone());
+                Self::build_linter(dict.clone(), dialect, language, lint_config.clone());
         }
 
         let Some(language_id) = &doc_state.language_id else {
@@ -319,6 +342,7 @@ impl Backend {
             doc_state: &'a mut DocumentState,
             lint_config: &FlatConfig,
             dialect: Dialect,
+            language: crate::config::LintLanguage,
         ) -> Result<Box<dyn Parser>> {
             if doc_state.ident_dict != new_dict {
                 info!("Constructing new linter because of modified ident dictionary.");
@@ -328,8 +352,9 @@ impl Backend {
                 merged.add_dictionary(new_dict);
                 let merged = Arc::new(merged);
 
-                doc_state.linter = LintGroup::new_curated(merged.clone(), dialect)
-                    .with_lint_config(lint_config.clone());
+                doc_state.linter =
+                    Backend::build_linter(merged.clone(), dialect, language, lint_config.clone());
+                doc_state.language = language;
                 doc_state.dict = merged;
             }
 
@@ -355,6 +380,7 @@ impl Backend {
                             doc_state,
                             &lint_config,
                             dialect,
+                            language,
                         )
                         .await?,
                     )
@@ -386,6 +412,7 @@ impl Backend {
                             doc_state,
                             &lint_config,
                             dialect,
+                            language,
                         )
                         .await?,
                     )
@@ -869,8 +896,13 @@ impl LanguageServer for Backend {
 
             for doc in doc_lock.values_mut() {
                 info!("Constructing new LintGroup for updated configuration.");
-                doc.linter = LintGroup::new_curated(doc.dict.clone(), config_lock.dialect)
-                    .with_lint_config(config_lock.lint_config.clone());
+                doc.language = config_lock.language;
+                doc.linter = Self::build_linter(
+                    doc.dict.clone(),
+                    config_lock.dialect,
+                    config_lock.language,
+                    config_lock.lint_config.clone(),
+                );
             }
 
             doc_lock.keys().cloned().collect()

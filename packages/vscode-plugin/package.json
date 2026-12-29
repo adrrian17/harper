@@ -139,6 +139,16 @@
 					"default": "American",
 					"description": "Set which dialect of English Harper should expect."
 				},
+				"harper.language": {
+					"scope": "resource",
+					"type": "string",
+					"enum": [
+						"en",
+						"es"
+					],
+					"default": "en",
+					"description": "Set which language Harper should lint (`en` for English, `es` for Spanish)."
+				},
 				"harper.diagnosticSeverity": {
 					"scope": "resource",
 					"type": "string",

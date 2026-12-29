@@ -316,6 +316,10 @@ mod somewhat_something;
 mod soon_to_be;
 mod sought_after;
 mod spaces;
+mod spanish_common_confusions;
+mod spanish_interrogative_tilde;
+mod spanish_punctuation;
+mod spanish_sentence_capitalization;
 mod spell_check;
 mod spelled_numbers;
 mod split_words;
@@ -404,6 +408,10 @@ pub use map_phrase_set_linter::MapPhraseSetLinter;
 pub use pooled_linter::PooledLinter;
 #[cfg(test)]
 pub use pooled_linter::for_tests::create_test_pool;
+pub use spanish_common_confusions::SpanishCommonConfusions;
+pub use spanish_interrogative_tilde::SpanishInterrogativeTilde;
+pub use spanish_punctuation::SpanishPunctuation;
+pub use spanish_sentence_capitalization::SpanishSentenceCapitalization;
 pub use suggestion::{Suggestion, SuggestionCollectionExt};
 
 use crate::{Document, LSend, render_markdown};

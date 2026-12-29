@@ -1,4 +1,4 @@
-use crate::config::{CodeActionConfig, DiagnosticSeverity};
+use crate::config::{CodeActionConfig, DiagnosticSeverity, LintLanguage};
 use crate::diagnostics::{lint_to_code_actions, lints_to_diagnostics};
 use crate::pos_conv::range_to_span;
 use harper_core::linting::{Lint, LintGroup, Linter};
@@ -12,6 +12,7 @@ pub struct DocumentState {
     pub ident_dict: Lrc<MutableDictionary>,
     pub dict: Lrc<MergedDictionary>,
     pub linter: LintGroup,
+    pub language: LintLanguage,
     pub language_id: Option<String>,
     pub ignored_lints: IgnoredLints,
     pub uri: Uri,
@@ -22,9 +23,16 @@ impl DocumentState {
         self.ignored_lints.ignore_lint(lint, &self.document);
     }
 
+    fn fill_curated_config(&mut self) {
+        match self.language {
+            LintLanguage::En => self.linter.config.fill_with_curated(),
+            LintLanguage::Es => self.linter.config.fill_with_curated_es(),
+        }
+    }
+
     pub fn generate_diagnostics(&mut self, severity: DiagnosticSeverity) -> Vec<Diagnostic> {
         let temp = self.linter.config.clone();
-        self.linter.config.fill_with_curated();
+        self.fill_curated_config();
 
         let mut lints = self.linter.organized_lints(&self.document);
 
@@ -52,7 +60,7 @@ impl DocumentState {
         code_action_config: &CodeActionConfig,
     ) -> Vec<CodeActionOrCommand> {
         let temp = self.linter.config.clone();
-        self.linter.config.fill_with_curated();
+        self.fill_curated_config();
 
         let mut lints = self.linter.lint(&self.document);
 
@@ -100,6 +108,7 @@ impl Default for DocumentState {
             ident_dict: Default::default(),
             dict: Default::default(),
             linter: Default::default(),
+            language: Default::default(),
             language_id: Default::default(),
             ignored_lints: Default::default(),
             uri: "https://example.net".parse().unwrap(),

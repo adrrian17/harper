@@ -190,6 +190,7 @@ use super::means_a_lot_to::MeansALotTo;
 use super::merge_words::MergeWords;
 use super::missing_indefinite_article::MissingIndefiniteArticle;
 use super::missing_preposition::MissingPreposition;
+use super::missing_space::MissingSpace;
 use super::missing_to::MissingTo;
 use super::misspell::Misspell;
 use super::mixed_bag::MixedBag;
@@ -297,6 +298,10 @@ use super::somewhat_something::SomewhatSomething;
 use super::soon_to_be::SoonToBe;
 use super::sought_after::SoughtAfter;
 use super::spaces::Spaces;
+use super::spanish_common_confusions::SpanishCommonConfusions;
+use super::spanish_interrogative_tilde::SpanishInterrogativeTilde;
+use super::spanish_punctuation::SpanishPunctuation;
+use super::spanish_sentence_capitalization::SpanishSentenceCapitalization;
 use super::spell_check::SpellCheck;
 use super::spelled_numbers::SpelledNumbers;
 use super::split_words::SplitWords;
@@ -1077,6 +1082,26 @@ impl LintGroup {
         group
     }
 
+    pub fn new_curated_es(dictionary: Arc<impl Dictionary + 'static>) -> Self {
+        let mut out = Self::empty();
+
+        out.add("SpellCheck", SpellCheck::new_spanish(dictionary.clone()));
+        out.add("RepeatedWords", RepeatedWords::default());
+        out.add("Spaces", Spaces);
+        out.add("MissingSpace", MissingSpace);
+        out.add("UnclosedQuotes", UnclosedQuotes::default());
+        out.add(
+            "SpanishSentenceCapitalization",
+            SpanishSentenceCapitalization::new(dictionary),
+        );
+        out.add("SpanishPunctuation", SpanishPunctuation);
+        out.add("SpanishInterrogativeTilde", SpanishInterrogativeTilde);
+        out.add("SpanishCommonConfusions", SpanishCommonConfusions);
+
+        out.set_all_rules_to(Some(true));
+        out
+    }
+
     pub fn organized_lints(&mut self, document: &Document) -> BTreeMap<String, Vec<Lint>> {
         let mut results = BTreeMap::new();
 
@@ -1457,5 +1482,71 @@ mod tests {
             test_linter(),
             "IMO these kind of advice never matters.",
         );
+    }
+
+    #[test]
+    fn curated_es_clean_sentences_have_no_lints() {
+        let dict = FstDictionary::curated_es();
+        let mut group = LintGroup::new_curated_es(dict.clone());
+
+        for text in [
+            "Hola, ¿cómo estás hoy?",
+            "¡Qué canción tan bonita escuchamos ayer!",
+            "El árbol del jardín tiene mucha sombra y los niños juegan felices.",
+            "La lingüística española estudia el uso de la tilde y la diéresis.",
+        ] {
+            let doc = Document::new_plain_english(text, &dict);
+            let lints = group.lint(&doc);
+            assert!(
+                lints.is_empty(),
+                "expected no lints for `{text}`, got {:?}",
+                lints
+            );
+        }
+    }
+
+    #[test]
+    fn curated_es_detects_spelling_repetition_spaces_capitalization_and_punctuation() {
+        let dict = FstDictionary::curated_es();
+        let mut group = LintGroup::new_curated_es(dict.clone());
+
+        let doc = Document::new_plain_english("La cancion es muy buena.", &dict);
+        let organized = group.organized_lints(&doc);
+        let spell = organized.get("SpellCheck").unwrap();
+        assert_eq!(spell.len(), 1);
+        assert!(
+            spell[0]
+                .suggestions
+                .iter()
+                .any(|s| s.to_string() == "Replace with: “canción”")
+        );
+
+        let doc_rep = Document::new_plain_english("El el perro duerme tranquilo.", &dict);
+        let rep = group.organized_lints(&doc_rep);
+        assert_eq!(rep.get("RepeatedWords").unwrap().len(), 1);
+
+        let doc_spaces = Document::new_plain_english("Hola  mundo.", &dict);
+        let spaces = group.organized_lints(&doc_spaces);
+        assert_eq!(spaces.get("Spaces").unwrap().len(), 1);
+
+        let doc_cap = Document::new_plain_english("¿cómo estás hoy?", &dict);
+        let cap = group.organized_lints(&doc_cap);
+        assert_eq!(cap.get("SpanishSentenceCapitalization").unwrap().len(), 1);
+
+        let doc_punct = Document::new_plain_english("Cómo estás hoy?", &dict);
+        let punct = group.organized_lints(&doc_punct);
+        assert_eq!(punct.get("SpanishPunctuation").unwrap().len(), 1);
+
+        let doc_tilde = Document::new_plain_english("¿Como estás hoy?", &dict);
+        let tilde = group.organized_lints(&doc_tilde);
+        assert_eq!(tilde.get("SpanishInterrogativeTilde").unwrap().len(), 1);
+
+        let doc_conf = Document::new_plain_english("Haber si ella a hecho la tarea.", &dict);
+        let conf = group.organized_lints(&doc_conf);
+        assert_eq!(conf.get("SpanishCommonConfusions").unwrap().len(), 2);
+
+        let doc_modern =
+            Document::new_plain_english("El pingüino usa una computadora nueva.", &dict);
+        assert!(group.lint(&doc_modern).is_empty());
     }
 }

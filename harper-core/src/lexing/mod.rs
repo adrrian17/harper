@@ -999,4 +999,28 @@ mod tests {
         let tok = lex_number(&source).unwrap();
         assert_eq!(tok.next_index, 3);
     }
+
+    #[test]
+    fn lexes_spanish_inverted_punctuation_and_words() {
+        let sentence: Vec<_> = "¿Cómo estás? ¡Qué canción española!".chars().collect();
+        let tokens = super::lex_with(&sentence, lex_english_token);
+
+        assert_eq!(
+            tokens[0].kind,
+            TokenKind::Punctuation(Punctuation::InvertedQuestion)
+        );
+        assert_eq!(tokens[1].kind, TokenKind::Word(None));
+        assert_eq!(
+            tokens[4].kind,
+            TokenKind::Punctuation(Punctuation::Question)
+        );
+        assert_eq!(
+            tokens[6].kind,
+            TokenKind::Punctuation(Punctuation::InvertedBang)
+        );
+        assert_eq!(
+            tokens.last().unwrap().kind,
+            TokenKind::Punctuation(Punctuation::Bang)
+        );
+    }
 }

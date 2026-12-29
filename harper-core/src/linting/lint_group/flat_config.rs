@@ -52,6 +52,17 @@ impl FlatConfig {
             .clone()
     }
 
+    fn curated_es() -> Self {
+        static CURATED_ES: OnceLock<FlatConfig> = OnceLock::new();
+
+        CURATED_ES
+            .get_or_init(|| {
+                let group = LintGroup::new_curated_es(MutableDictionary::new().into());
+                group.config
+            })
+            .clone()
+    }
+
     /// Check if a rule exists in the configuration.
     pub fn has_rule(&self, key: impl AsRef<str>) -> bool {
         self.inner.contains_key(key.as_ref())
@@ -105,8 +116,18 @@ impl FlatConfig {
         self.merge_from(temp);
     }
 
+    pub fn fill_with_curated_es(&mut self) {
+        let mut temp = Self::new_curated_es();
+        mem::swap(self, &mut temp);
+        self.merge_from(temp);
+    }
+
     pub fn new_curated() -> Self {
         Self::curated()
+    }
+
+    pub fn new_curated_es() -> Self {
+        Self::curated_es()
     }
 }
 

@@ -38,7 +38,7 @@ mod lint;
 mod lint_engine;
 mod lint_reporter;
 
-use crate::lint::{OutputFormat, lint};
+use crate::lint::{LintLanguage, OutputFormat, lint};
 
 use annotate::AnnotationType;
 use input::{
@@ -84,6 +84,8 @@ enum Args {
         /// Specify the dialect. Common synonyms, abbreviations, and codes are supported.
         #[arg(short, long, default_value = "us")]
         dialect: String,
+        #[arg(long, value_enum, default_value_t = LintLanguage::En)]
+        lang: LintLanguage,
         /// Path to the user dictionary.
         #[arg(short, long, default_value = config_dir().unwrap().join("harper-ls/dictionary.txt").into_os_string(), value_hint = ValueHint::FilePath)]
         user_dict_path: PathBuf,
@@ -308,6 +310,7 @@ fn main() -> anyhow::Result<()> {
             only,
             keep_overlapping_lints,
             dialect: dialect_str,
+            lang,
             user_dict_path,
             file_dict_path,
             weirpacks,
@@ -318,9 +321,14 @@ fn main() -> anyhow::Result<()> {
             let dialect = parse_dialect(&dialect_str)
                 .map_err(|e| anyhow!("Invalid dialect '{}': {}", dialect_str, e))?;
 
+            let base_dictionary = match lang {
+                LintLanguage::Es => FstDictionary::curated_es(),
+                LintLanguage::En | LintLanguage::Auto => curated_dictionary,
+            };
+
             lint(
                 markdown_options,
-                curated_dictionary,
+                base_dictionary,
                 inputs,
                 LintOptions {
                     count,
@@ -328,6 +336,7 @@ fn main() -> anyhow::Result<()> {
                     only,
                     keep_overlapping_lints,
                     dialect,
+                    lang,
                     weirpack_inputs: weirpacks,
                     color,
                     format,

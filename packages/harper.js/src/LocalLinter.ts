@@ -39,10 +39,12 @@ function toWasmLintArgs(text: string, options?: LintOptions): WasmLintArgs {
 export default class LocalLinter implements Linter {
 	binary: SuperBinaryModule;
 	private inner: Promise<WasmLinter>;
+	private language?: 'en' | 'es';
 	private disposed = false;
 
 	constructor(init: LinterInit) {
 		this.binary = init.binary as SuperBinaryModule;
+		this.language = init.language;
 		this.binary.setup();
 		this.inner = this.createInner(init.dialect);
 	}
@@ -50,7 +52,7 @@ export default class LocalLinter implements Linter {
 	private createInner(dialect?: Dialect): Promise<WasmLinter> {
 		return LazyPromise.from(async () => {
 			await this.binary.setup();
-			return this.binary.createLinter(dialect);
+			return this.binary.createLinter(dialect, this.language);
 		});
 	}
 
@@ -90,6 +92,11 @@ export default class LocalLinter implements Linter {
 		return inner.is_likely_english(text);
 	}
 
+	async isLikelySpanish(text: string): Promise<boolean> {
+		const inner = await this.inner;
+		return inner.is_likely_spanish(text);
+	}
+
 	async isolateEnglish(text: string): Promise<string> {
 		const inner = await this.inner;
 		return inner.isolate_english(text);
@@ -101,10 +108,16 @@ export default class LocalLinter implements Linter {
 	}
 
 	async getDefaultLintConfigAsJSON(): Promise<string> {
+		if (this.language === 'es') {
+			return await this.binary.getDefaultLintConfigEsAsJSON();
+		}
 		return await this.binary.getDefaultLintConfigAsJSON();
 	}
 
 	async getDefaultLintConfig(): Promise<LintConfig> {
+		if (this.language === 'es') {
+			return await this.binary.getDefaultLintConfigEs();
+		}
 		return await this.binary.getDefaultLintConfig();
 	}
 

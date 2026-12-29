@@ -292,6 +292,47 @@ fn is_ei_ie_misspelling(a: &[char], b: &[char]) -> bool {
     found_ei_ie
 }
 
+fn fold_spanish_diacritic(c: char) -> char {
+    match c {
+        'á' | 'Á' | 'a' | 'A' => 'a',
+        'é' | 'É' | 'e' | 'E' => 'e',
+        'í' | 'Í' | 'i' | 'I' => 'i',
+        'ó' | 'Ó' | 'o' | 'O' => 'o',
+        'ú' | 'Ú' | 'ü' | 'Ü' | 'u' | 'U' => 'u',
+        'ñ' | 'Ñ' | 'n' | 'N' => 'n',
+        other => other.to_ascii_lowercase(),
+    }
+}
+
+fn is_missing_diacritic_diff(misspelled: &[char], candidate: &[char]) -> bool {
+    if misspelled.len() != candidate.len() {
+        return false;
+    }
+
+    let mut has_missing_diacritic = false;
+    for (&ca, &cb) in misspelled.iter().zip(candidate.iter()) {
+        if ca.is_ascii() && cb.is_ascii() {
+            if ca.eq_ignore_ascii_case(&cb) {
+                continue;
+            }
+            return false;
+        }
+        if ca == cb || ca.to_lowercase().eq(cb.to_lowercase()) {
+            continue;
+        }
+        if ca.is_ascii()
+            && !cb.is_ascii()
+            && fold_spanish_diacritic(ca) == fold_spanish_diacritic(cb)
+        {
+            has_missing_diacritic = true;
+        } else {
+            return false;
+        }
+    }
+
+    has_missing_diacritic
+}
+
 /// Scores a possible spelling suggestion based on possible relevance to the user.
 ///
 /// Lower = better.
@@ -376,6 +417,9 @@ fn score_suggestion(misspelled_word: &[char], sug: &FuzzyMatchResult) -> i32 {
         }
         if is_er_misspelling(misspelled_word, sug.word) {
             score -= 15;
+        }
+        if is_missing_diacritic_diff(misspelled_word, sug.word) {
+            score -= 20;
         }
     }
 
@@ -624,5 +668,30 @@ mod tests {
     #[test]
     fn missing_apostrophe_childrens_suggests_childrens() {
         assert_suggests_correction("childrens", "children's");
+    }
+
+    #[test]
+    fn spanish_missing_tildes_and_enie_suggestions() {
+        let dict = FstDictionary::curated_es();
+
+        for (misspelled, expected) in [
+            ("cancion", "canción"),
+            ("arbol", "árbol"),
+            ("espanol", "español"),
+            ("verguenza", "vergüenza"),
+            ("corazon", "corazón"),
+            ("telefono", "teléfono"),
+            ("facil", "fácil"),
+            ("linguistica", "lingüística"),
+        ] {
+            let results =
+                suggest_correct_spelling_str(misspelled, RESULT_LIMIT, MAX_EDIT_DIST, &dict);
+            assert_eq!(
+                results.first().map(String::as_str),
+                Some(expected),
+                "expected `{expected}` as top suggestion for `{misspelled}`, got {:?}",
+                &results[..results.len().min(5)]
+            );
+        }
     }
 }

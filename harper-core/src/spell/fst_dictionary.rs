@@ -28,6 +28,9 @@ const TRANSPOSITION_COST_ONE: bool = true;
 static DICT: LazyLock<Arc<FstDictionary>> =
     LazyLock::new(|| Arc::new(FstDictionary::from_shared(MutableDictionary::curated())));
 
+static DICT_ES: LazyLock<Arc<FstDictionary>> =
+    LazyLock::new(|| Arc::new(FstDictionary::from_shared(MutableDictionary::curated_es())));
+
 thread_local! {
     // Builders are computationally expensive and do not depend on the word, so we store a
     // collection of builders and the associated edit distance here.
@@ -50,6 +53,10 @@ impl FstDictionary {
     /// in the Harper binary.
     pub fn curated() -> Arc<Self> {
         (*DICT).clone()
+    }
+
+    pub fn curated_es() -> Arc<Self> {
+        (*DICT_ES).clone()
     }
 
     /// Construct a new [`FstDictionary`] using a wordlist as a source.
@@ -520,5 +527,34 @@ mod tests {
 
         assert_eq!(lowercase, capitalized);
         assert_eq!(lowercase, uppercase);
+    }
+
+    #[test]
+    fn curated_es_shares_the_curated_mutable_dictionary() {
+        assert!(std::sync::Arc::ptr_eq(
+            &FstDictionary::curated_es().mutable_dict,
+            &MutableDictionary::curated_es()
+        ));
+    }
+
+    #[test]
+    fn curated_es_contains_spanish_words() {
+        let dict = FstDictionary::curated_es();
+
+        for word in [
+            "español",
+            "canción",
+            "canciones",
+            "árbol",
+            "vergüenza",
+            "hablaba",
+            "comiendo",
+            "corazón",
+            "niño",
+            "acción",
+            "acciones",
+        ] {
+            assert!(dict.contains_word_str(word), "missing word: {word}");
+        }
     }
 }

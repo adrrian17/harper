@@ -509,6 +509,7 @@ fn fetch_highlighter_config(
 ) -> Result<Config, ProtocolError> {
     runtime.block_on(async {
         let dialect = client.get_dialect().await?;
+        let language = client.get_language().await?;
         let mutable_dictionary = client.get_dictionary().await?;
         let ignored_lints = client.get_ignored_lints().await?;
         let lint_config = client.get_lint_config().await?;
@@ -519,6 +520,7 @@ fn fetch_highlighter_config(
         Ok(Config {
             weirpacks: client.get_weirpacks().await?,
             dialect,
+            language,
             mutable_dictionary,
             ignored_lints,
             lint_config,
@@ -547,6 +549,7 @@ fn apply_highlighter_config(
         let previous = snapshot.borrow();
         config.mutable_dictionary != previous.mutable_dictionary
             || config.dialect != previous.dialect
+            || config.language != previous.language
             || config.lint_config != previous.lint_config
             || config.weirpacks != previous.weirpacks
     };

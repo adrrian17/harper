@@ -11,7 +11,7 @@ use rayon::prelude::*;
 use serde::Serialize;
 
 use harper_core::{
-    linting::{FlatConfig, LintKind},
+    linting::{FlatConfig, LintGroup, LintKind},
     parsers::MarkdownOptions,
     spell::{Dictionary, MergedDictionary, MutableDictionary},
     weirpack::Weirpack,
@@ -84,12 +84,21 @@ pub enum OutputFormat {
     Compact,
 }
 
+#[derive(Debug, Clone, Copy, clap::ValueEnum, Default, PartialEq, Eq)]
+pub enum LintLanguage {
+    #[default]
+    En,
+    Es,
+    Auto,
+}
+
 pub struct LintOptions {
     pub count: bool,
     pub ignore: Option<Vec<String>>,
     pub only: Option<Vec<String>>,
     pub keep_overlapping_lints: bool,
     pub dialect: Dialect,
+    pub lang: LintLanguage,
     pub weirpack_inputs: Vec<SingleInput>,
     pub color: bool,
     pub format: OutputFormat,
@@ -184,6 +193,7 @@ pub fn lint(
         ref mut ignore,
         ref mut only,
         dialect,
+        lang,
         ref weirpack_inputs,
         no_parallel,
         ..
@@ -198,7 +208,15 @@ pub fn lint(
 
     // Filter out any rules from ignore/only lists that don't exist in the current config
     // Uses a cached config to avoid expensive linter initialization
-    let mut config = FlatConfig::new_curated();
+    let mut config = match lang {
+        LintLanguage::En => FlatConfig::new_curated(),
+        LintLanguage::Es => LintGroup::new_curated_es(MutableDictionary::new().into()).config,
+        LintLanguage::Auto => {
+            let mut merged = FlatConfig::new_curated();
+            merged.merge_from(LintGroup::new_curated_es(MutableDictionary::new().into()).config);
+            merged
+        }
+    };
     for pack in &weirpacks {
         for rule in pack.rules.keys() {
             config.set_rule_enabled(rule, true);

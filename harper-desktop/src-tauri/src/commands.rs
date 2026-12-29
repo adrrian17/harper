@@ -1,7 +1,7 @@
 //! This module centralizes all the Rust commands to be made available to the JavaScript
 //! environment. Use [`application_message_handler`] to load them into the Tauri runtime.
 
-use crate::config::{Config, InstalledWeirpack, OnboardingState};
+use crate::config::{Config, InstalledWeirpack, LintLanguage, OnboardingState};
 use crate::desktop_updater::{DesktopUpdater, UpdateResult};
 use crate::highlighter_service::HighlighterService;
 use crate::os_broker::{AccessibilityPermissionStatus, AppSearchResult, OsBroker};
@@ -25,6 +25,7 @@ pub fn application_message_handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool {
         update_weirpack,
         get_lint_config,
         get_dialect,
+        get_language,
         get_debounce_ms,
         set_debounce_ms,
         get_auto_update,
@@ -35,6 +36,7 @@ pub fn application_message_handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool {
         get_onboarding_state,
         set_onboarding_state,
         set_dialect,
+        set_language,
         set_lint_config,
         get_dictionary,
         set_dictionary,
@@ -152,8 +154,12 @@ async fn update_weirpack<R: Runtime>(
 
 #[tauri::command]
 async fn get_lint_config(config: State<'_, Arc<Mutex<Config>>>) -> Result<FlatConfig, String> {
-    let mut lint_config = config.lock().await.lint_config.clone();
-    lint_config.fill_with_curated();
+    let config = config.lock().await;
+    let mut lint_config = config.lint_config.clone();
+    match config.language {
+        LintLanguage::En => lint_config.fill_with_curated(),
+        LintLanguage::Es => lint_config.fill_with_curated_es(),
+    }
 
     Ok(lint_config)
 }
@@ -161,6 +167,11 @@ async fn get_lint_config(config: State<'_, Arc<Mutex<Config>>>) -> Result<FlatCo
 #[tauri::command]
 async fn get_dialect(config: State<'_, Arc<Mutex<Config>>>) -> Result<Dialect, String> {
     Ok(config.lock().await.dialect)
+}
+
+#[tauri::command]
+async fn get_language(config: State<'_, Arc<Mutex<Config>>>) -> Result<LintLanguage, String> {
+    Ok(config.lock().await.language)
 }
 
 #[tauri::command]
@@ -264,14 +275,35 @@ async fn set_dialect(
 }
 
 #[tauri::command]
+async fn set_language(
+    language: LintLanguage,
+    config: State<'_, Arc<Mutex<Config>>>,
+) -> Result<(), String> {
+    let mut config = config.lock().await;
+    config.language = language;
+    match language {
+        LintLanguage::En => config.lint_config.fill_with_curated(),
+        LintLanguage::Es => config.lint_config.fill_with_curated_es(),
+    }
+    config
+        .save_to_system()
+        .await
+        .map_err(|error| error.to_string())?;
+
+    Ok(())
+}
+
+#[tauri::command]
 async fn set_lint_config(
     lint_config: FlatConfig,
     config: State<'_, Arc<Mutex<Config>>>,
 ) -> Result<(), String> {
-    let mut lint_config = lint_config;
-    lint_config.fill_with_curated();
-
     let mut config = config.lock().await;
+    let mut lint_config = lint_config;
+    match config.language {
+        LintLanguage::En => lint_config.fill_with_curated(),
+        LintLanguage::Es => lint_config.fill_with_curated_es(),
+    }
     config.lint_config = lint_config;
     config
         .save_to_system()

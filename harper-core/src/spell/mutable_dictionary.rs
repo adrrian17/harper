@@ -37,6 +37,17 @@ fn uncached_inner_new() -> Arc<MutableDictionary> {
 
 static DICT: LazyLock<Arc<MutableDictionary>> = LazyLock::new(uncached_inner_new);
 
+fn uncached_inner_new_es() -> Arc<MutableDictionary> {
+    MutableDictionary::from_rune_files(
+        super::dictionary::CURATED_DICT_ES_STR,
+        super::dictionary::ANNOTATIONS_ES_STR,
+    )
+    .map(Arc::new)
+    .unwrap_or_else(|e| panic!("Failed to load curated Spanish dictionary: {}", e))
+}
+
+static DICT_ES: LazyLock<Arc<MutableDictionary>> = LazyLock::new(uncached_inner_new_es);
+
 impl MutableDictionary {
     pub fn new() -> Self {
         Self {
@@ -55,6 +66,10 @@ impl MutableDictionary {
     /// Consider using [`super::FstDictionary::curated()`] instead, as it is more performant for spellchecking.
     pub fn curated() -> Arc<Self> {
         (*DICT).clone()
+    }
+
+    pub fn curated_es() -> Arc<Self> {
+        (*DICT_ES).clone()
     }
 
     /// Appends words to the dictionary.

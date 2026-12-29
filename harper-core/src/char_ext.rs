@@ -99,7 +99,25 @@ impl CharExt for char {
     }
 
     fn is_vowel(&self) -> bool {
-        matches!(self.to_ascii_lowercase(), 'a' | 'e' | 'i' | 'o' | 'u')
+        matches!(
+            self.to_ascii_lowercase(),
+            'a' | 'e'
+                | 'i'
+                | 'o'
+                | 'u'
+                | 'á'
+                | 'é'
+                | 'í'
+                | 'ó'
+                | 'ú'
+                | 'ü'
+                | 'Á'
+                | 'É'
+                | 'Í'
+                | 'Ó'
+                | 'Ú'
+                | 'Ü'
+        )
     }
 }
 

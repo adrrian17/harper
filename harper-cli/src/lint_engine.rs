@@ -3,10 +3,11 @@ use std::{collections::BTreeMap, path::Path, sync::Arc};
 use hashbrown::HashMap;
 
 use harper_core::{
+    language_detection::{is_doc_likely_english, is_likely_spanish},
     linting::{Lint, LintGroup, LintKind},
     parsers::MarkdownOptions,
     remove_overlaps_map,
-    spell::MergedDictionary,
+    spell::{FstDictionary, MergedDictionary},
     weirpack::Weirpack,
 };
 
@@ -14,8 +15,8 @@ use crate::{
     LintOptions,
     input::single_input::SingleInputTrait,
     lint::{
-        FullInputInfo, InputInfo, JsonFileResult, JsonLint, JsonSpan, LintOneResult, ReportStyle,
-        file_dict_name, load_dict,
+        FullInputInfo, InputInfo, JsonFileResult, JsonLint, JsonSpan, LintLanguage, LintOneResult,
+        ReportStyle, file_dict_name, load_dict,
     },
     lint_reporter::{char_index_to_line_col, single_input_report},
 };
@@ -41,6 +42,7 @@ pub fn lint_one_input(
         only,
         keep_overlapping_lints,
         dialect,
+        lang,
         weirpack_inputs: _,
         color: _,
         format: _,
@@ -58,11 +60,13 @@ pub fn lint_one_input(
         // Create a new merged dictionary for this input.
         let mut merged_dictionary = curated_plus_user_dict.clone();
 
-        // If processing a file, try to load its per-file dictionary
+        let mut file_dict = None;
         if let Some(file) = single_input.try_as_file_ref() {
             let dict_path = file_dict_path.join(file_dict_name(file.path()));
             if let Ok(file_dictionary) = load_dict(&dict_path) {
-                merged_dictionary.add_dictionary(Arc::new(file_dictionary));
+                let file_dictionary = Arc::new(file_dictionary);
+                merged_dictionary.add_dictionary(file_dictionary.clone());
+                file_dict = Some(file_dictionary);
                 eprintln!(
                     "{}: Note: Using per-file dictionary: {}",
                     current.format_path(),
@@ -83,9 +87,37 @@ pub fn lint_one_input(
                     });
                 }
             }
-            Ok((doc, source)) => {
-                // Create the Lint Group from which we will lint this input, using the combined dictionary and the specified dialect
-                let mut lint_group = LintGroup::new_curated(merged_dictionary.into(), *dialect);
+            Ok((mut doc, source)) => {
+                let use_spanish = match lang {
+                    LintLanguage::En => false,
+                    LintLanguage::Es => true,
+                    LintLanguage::Auto => {
+                        !is_doc_likely_english(&doc, &merged_dictionary)
+                            && is_likely_spanish(
+                                doc.get_tokens(),
+                                doc.get_source(),
+                                &FstDictionary::curated_es(),
+                            )
+                    }
+                };
+
+                let mut lint_group = if use_spanish {
+                    if *lang == LintLanguage::Auto {
+                        let mut es_dict = MergedDictionary::new();
+                        es_dict.add_dictionary(FstDictionary::curated_es());
+                        if let Some(fd) = file_dict {
+                            es_dict.add_dictionary(fd);
+                        }
+                        if let Ok((es_doc, _)) = single_input.load(markdown_options, &es_dict) {
+                            doc = es_doc;
+                        }
+                        LintGroup::new_curated_es(es_dict.into())
+                    } else {
+                        LintGroup::new_curated_es(merged_dictionary.into())
+                    }
+                } else {
+                    LintGroup::new_curated(merged_dictionary.into(), *dialect)
+                };
 
                 for pack in weirpacks {
                     let pack_group = pack.to_lint_group()?;

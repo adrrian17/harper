@@ -315,6 +315,22 @@ impl TokenKind {
         matches!(self, TokenKind::Punctuation(Punctuation::Backtick))
     }
 
+    pub fn is_bang(&self) -> bool {
+        matches!(self, TokenKind::Punctuation(Punctuation::Bang))
+    }
+
+    pub fn is_inverted_bang(&self) -> bool {
+        matches!(self, TokenKind::Punctuation(Punctuation::InvertedBang))
+    }
+
+    pub fn is_question(&self) -> bool {
+        matches!(self, TokenKind::Punctuation(Punctuation::Question))
+    }
+
+    pub fn is_inverted_question(&self) -> bool {
+        matches!(self, TokenKind::Punctuation(Punctuation::InvertedQuestion))
+    }
+
     // Miscellaneous is-methods
 
     /// Checks whether a token is word-like--meaning it is more complex than punctuation and can

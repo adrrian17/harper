@@ -30,6 +30,8 @@ export default interface Linter {
 	 * The algorithm can be described as "proof of concept" and as such does not work terribly well.*/
 	isLikelyEnglish(text: string): Promise<boolean>;
 
+	isLikelySpanish(text: string): Promise<boolean>;
+
 	/** Determine which parts of a given string are intended to be English, returning those bits.
 	 * The algorithm can be described as "proof of concept" and as such does not work terribly well.*/
 	isolateEnglish(text: string): Promise<string>;
@@ -156,4 +158,5 @@ export interface LinterInit {
 	binary: BinaryModule;
 	/** The dialect of English Harper should use. If omitted, Harper will default to American English. */
 	dialect?: Dialect;
+	language?: 'en' | 'es';
 }

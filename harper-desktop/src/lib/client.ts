@@ -58,6 +58,8 @@ export interface AppSearchResult {
 	bundle_id: string;
 }
 
+export type LintLanguage = 'en' | 'es';
+
 export type OnboardingState =
 	| 'welcome'
 	| 'accessibility'
@@ -82,16 +84,17 @@ export interface UpdateResult {
 export class Client {
 	/** Rebuild the editor engine from canonical settings. A fresh engine removes disabled pack rules and words. */
 	static async createEditorLinter(): Promise<Linter> {
-		const [{ WorkerLinter }, { slimBinaryInlined }, packs, dialect, words, config] =
+		const [{ WorkerLinter }, { slimBinaryInlined }, packs, dialect, language, words, config] =
 			await Promise.all([
 				import('harper.js'),
 				import('harper.js/slimBinaryInlined'),
 				Client.getWeirpacks(),
 				Client.getDialect(),
+				Client.getLanguage(),
 				Client.getDictionary(),
 				Client.getLintConfig(),
 			]);
-		const linter = new WorkerLinter({ binary: slimBinaryInlined, dialect });
+		const linter = new WorkerLinter({ binary: slimBinaryInlined, dialect, language });
 		try {
 			await linter.setup();
 			await linter.importWords(words);
@@ -158,6 +161,14 @@ export class Client {
 
 	static async setDialect(dialect: Dialect): Promise<void> {
 		await invoke('set_dialect', { dialect: dialectToRustDialect(dialect) });
+	}
+
+	static async getLanguage(): Promise<LintLanguage> {
+		return await invoke<LintLanguage>('get_language');
+	}
+
+	static async setLanguage(language: LintLanguage): Promise<void> {
+		await invoke('set_language', { language });
 	}
 
 	static async getDebounceMs(): Promise<number> {

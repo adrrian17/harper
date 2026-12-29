@@ -8,6 +8,16 @@ use resolve_path::PathResolveExt;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum LintLanguage {
+    #[default]
+    #[serde(alias = "english")]
+    En,
+    #[serde(alias = "spanish", alias = "español")]
+    Es,
+}
+
 #[derive(Debug, Serialize, Deserialize, Clone, Copy)]
 #[serde(rename_all = "camelCase")]
 pub enum DiagnosticSeverity {
@@ -75,6 +85,7 @@ pub struct Config {
     pub isolate_english: bool,
     pub markdown_options: MarkdownOptions,
     pub dialect: Dialect,
+    pub language: LintLanguage,
     /// Maximum length (in bytes) a file can have before it's skipped.
     /// Above this limit, the file will not be linted.
     pub max_file_length: usize,
@@ -168,6 +179,10 @@ impl Config {
             base.dialect = serde_json::from_value(v.clone())?;
         }
 
+        if let Some(v) = value.get("language") {
+            base.language = serde_json::from_value(v.clone())?;
+        }
+
         if let Some(v) = value.get("codeActions") {
             base.code_action_config = CodeActionConfig::from_lsp_config(v.clone())?;
         }
@@ -234,6 +249,7 @@ impl Default for Config {
             isolate_english: false,
             markdown_options: MarkdownOptions::default(),
             dialect: Dialect::American,
+            language: LintLanguage::En,
             max_file_length: 120_000,
             exclude_patterns: GlobSet::empty(),
             diagnostic_delay_ms: 0,
@@ -318,5 +334,32 @@ mod tests {
 
         assert!(config.exclude_patterns.is_match("notes.tmp"));
         assert!(!config.exclude_patterns.is_match("README.md"));
+    }
+
+    #[test]
+    fn parses_spanish_language_config() {
+        let config = Config::from_lsp_config(
+            std::path::Path::new("."),
+            json!({
+                "harper-ls": {
+                    "language": "es"
+                }
+            }),
+        )
+        .unwrap();
+
+        assert_eq!(config.language, super::LintLanguage::Es);
+
+        let config_alias = Config::from_lsp_config(
+            std::path::Path::new("."),
+            json!({
+                "harper-ls": {
+                    "language": "spanish"
+                }
+            }),
+        )
+        .unwrap();
+
+        assert_eq!(config_alias.language, super::LintLanguage::Es);
     }
 }

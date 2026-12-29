@@ -1,4 +1,4 @@
-use crate::config::{InstalledWeirpack, Integration};
+use crate::config::{InstalledWeirpack, Integration, LintLanguage};
 use harper_core::{Dialect, IgnoredLints, linting::FlatConfig};
 use serde::{Deserialize, Serialize};
 
@@ -10,6 +10,7 @@ pub enum Request {
     GetDictionary,
     GetWeirpacks,
     GetDialect,
+    GetLanguage,
     GetDebounceMs,
     GetIgnoredLints,
     GetIntegrations,
@@ -30,6 +31,7 @@ pub enum Response {
     GetDictionary { words: Vec<String> },
     GetWeirpacks { packs: Vec<InstalledWeirpack> },
     GetDialect { dialect: Dialect },
+    GetLanguage { language: LintLanguage },
     GetDebounceMs { debounce_ms: u64 },
     GetIgnoredLints { ignored_lints: IgnoredLints },
     GetIntegrations { integrations: Vec<Integration> },

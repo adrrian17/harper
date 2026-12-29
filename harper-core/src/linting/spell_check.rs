@@ -26,6 +26,7 @@ where
     suggestion_cache: LruCache<CharString, Vec<(CharString, i32)>>,
     dialect: Dialect,
     proper_nouns: LongestMatchOf,
+    spanish_messages: bool,
 }
 
 impl<T: Dictionary> SpellCheck<T> {
@@ -35,6 +36,17 @@ impl<T: Dictionary> SpellCheck<T> {
             suggestion_cache: LruCache::new(NonZero::new(10000).unwrap()),
             dialect,
             proper_nouns: proper_nouns_expr(),
+            spanish_messages: false,
+        }
+    }
+
+    pub fn new_spanish(dictionary: T) -> Self {
+        Self {
+            dictionary,
+            suggestion_cache: LruCache::new(NonZero::new(10000).unwrap()),
+            dialect: Dialect::American,
+            proper_nouns: proper_nouns_expr(),
+            spanish_messages: true,
         }
     }
 
@@ -180,8 +192,19 @@ impl<T: Dictionary> Linter for SpellCheck<T> {
                 .map(|sug| Suggestion::ReplaceWith(sug.to_vec()))
                 .collect();
 
-            // If there's only one suggestion, save the user a step in the GUI
-            let message = if suggestions.len() == 1 {
+            let message = if self.spanish_messages {
+                if suggestions.len() == 1 {
+                    format!(
+                        "¿Quisiste escribir `{}`?",
+                        possibilities.first().unwrap().iter().collect::<String>()
+                    )
+                } else {
+                    format!(
+                        "¿Quisiste escribir `{}` así?",
+                        document.get_span_content_str(&word.span)
+                    )
+                }
+            } else if suggestions.len() == 1 {
                 format!(
                     "Did you mean `{}`?",
                     possibilities.first().unwrap().iter().collect::<String>()

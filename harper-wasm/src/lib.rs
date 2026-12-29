@@ -8,7 +8,7 @@ use std::convert::Into;
 use std::io::Cursor;
 use std::sync::Arc;
 
-use harper_core::language_detection::is_doc_likely_english;
+use harper_core::language_detection::{is_doc_likely_english, is_doc_likely_spanish};
 use harper_core::linting::{HumanReadableStructuredConfig, StructuredConfig};
 use harper_core::linting::{LintGroup, Linter as _};
 use harper_core::parsers::{IsolateEnglish, Markdown, Mask, OopsAllHeadings, Parser, PlainEnglish};
@@ -118,6 +118,7 @@ pub struct Linter {
     weirpack_dictionaries: Vec<Arc<MutableDictionary>>,
     ignored_lints: IgnoredLints,
     dialect: Dialect,
+    is_spanish: bool,
     stats: Stats,
 }
 
@@ -133,7 +134,8 @@ impl Linter {
     /// Note that this can mean constructing the curated dictionary, which is the most expensive operation
     /// in Harper.
     pub fn new(dialect: Dialect) -> Self {
-        let dictionary = Self::construct_merged_dict(&[Arc::new(MutableDictionary::default())]);
+        let dictionary =
+            Self::construct_merged_dict(&[Arc::new(MutableDictionary::default())], false);
         let lint_group = LintGroup::new_curated_empty_config(dictionary.clone(), dialect.into());
 
         Self {
@@ -143,6 +145,24 @@ impl Linter {
             dictionary,
             ignored_lints: IgnoredLints::default(),
             dialect,
+            is_spanish: false,
+            stats: Stats::default(),
+        }
+    }
+
+    pub fn new_spanish() -> Self {
+        let dictionary =
+            Self::construct_merged_dict(&[Arc::new(MutableDictionary::default())], true);
+        let lint_group = LintGroup::new_curated_es(dictionary.clone());
+
+        Self {
+            lint_group,
+            user_dictionary: MutableDictionary::new(),
+            weirpack_dictionaries: Vec::new(),
+            dictionary,
+            ignored_lints: IgnoredLints::default(),
+            dialect: Dialect::American,
+            is_spanish: true,
             stats: Stats::default(),
         }
     }
@@ -155,20 +175,30 @@ impl Linter {
         let mut constituent_dictionaries = vec![Arc::new(self.user_dictionary.clone())];
         constituent_dictionaries.extend(self.weirpack_dictionaries.iter().cloned());
 
-        self.dictionary = Self::construct_merged_dict(&constituent_dictionaries);
+        self.dictionary = Self::construct_merged_dict(&constituent_dictionaries, self.is_spanish);
 
-        self.lint_group =
-            LintGroup::new_curated_empty_config(self.dictionary.clone(), self.dialect.into());
+        self.lint_group = if self.is_spanish {
+            LintGroup::new_curated_es(self.dictionary.clone())
+        } else {
+            LintGroup::new_curated_empty_config(self.dictionary.clone(), self.dialect.into())
+        };
 
         self.lint_group.config.merge_from(lint_config);
     }
 
     /// Construct the actual dictionary to be used for linting and parsing from the curated dictionary
     /// and any other runtime-provided dictionaries.
-    fn construct_merged_dict(dicts: &[Arc<impl Dictionary + 'static>]) -> Arc<MergedDictionary> {
+    fn construct_merged_dict(
+        dicts: &[Arc<impl Dictionary + 'static>],
+        is_spanish: bool,
+    ) -> Arc<MergedDictionary> {
         let mut lint_dict = MergedDictionary::new();
 
-        lint_dict.add_dictionary(FstDictionary::curated());
+        if is_spanish {
+            lint_dict.add_dictionary(FstDictionary::curated_es());
+        } else {
+            lint_dict.add_dictionary(FstDictionary::curated());
+        }
 
         for dict in dicts {
             lint_dict.add_dictionary(Arc::new(dict.clone()));
@@ -181,6 +211,12 @@ impl Linter {
     pub fn is_likely_english(&self, text: String) -> bool {
         let document = Document::new_plain_english(&text, &self.dictionary);
         is_doc_likely_english(&document, &self.dictionary)
+    }
+
+    pub fn is_likely_spanish(&self, text: String) -> bool {
+        let dict = FstDictionary::curated_es();
+        let document = Document::new_plain_english(&text, &dict);
+        is_doc_likely_spanish(&document, &dict)
     }
 
     /// Helper method to remove non-English text from a plain English document.
@@ -721,6 +757,22 @@ pub fn get_default_lint_config() -> JsValue {
         LintGroup::new_curated(MutableDictionary::new().into(), Dialect::American.into()).config;
 
     // Important for downstream JSON serialization
+    let serializer = Serializer::json_compatible();
+
+    config.serialize(&serializer).unwrap()
+}
+
+#[wasm_bindgen]
+pub fn get_default_lint_config_es_as_json() -> String {
+    let config = LintGroup::new_curated_es(MutableDictionary::new().into()).config;
+
+    serde_json::to_string(&config).unwrap()
+}
+
+#[wasm_bindgen]
+pub fn get_default_lint_config_es() -> JsValue {
+    let config = LintGroup::new_curated_es(MutableDictionary::new().into()).config;
+
     let serializer = Serializer::json_compatible();
 
     config.serialize(&serializer).unwrap()

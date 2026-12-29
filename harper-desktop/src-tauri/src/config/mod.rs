@@ -15,6 +15,14 @@ pub use integration::Integration;
 use serde::de::{DeserializeOwned, Error as _};
 use std::{fs, io, path::PathBuf, sync::Arc};
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LintLanguage {
+    #[default]
+    En,
+    Es,
+}
+
 /// Persisted setup page, or completion once the user finishes onboarding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -32,6 +40,7 @@ pub struct Config {
     pub weirpacks: Vec<InstalledWeirpack>,
     pub mutable_dictionary: MutableDictionary,
     pub dialect: Dialect,
+    pub language: LintLanguage,
     pub ignored_lints: IgnoredLints,
     pub lint_config: FlatConfig,
     pub integrations: Vec<Integration>,
@@ -52,6 +61,7 @@ impl Config {
             weirpacks: Vec::new(),
             mutable_dictionary: MutableDictionary::new(),
             dialect: Self::detect_system_dialect(),
+            language: LintLanguage::En,
             ignored_lints: IgnoredLints::new(),
             lint_config: FlatConfig::new_curated(),
             integrations: Integration::curated_integrations(),
@@ -161,7 +171,10 @@ impl Config {
         let dictionary_path = Self::dictionary_path().ok_or(Error::ConfigDirUnavailable)?;
         let serialized = fs::read_to_string(main_path)?;
         let mut config = Self::deserialize_main(&serialized)?;
-        config.lint_config.fill_with_curated();
+        match config.language {
+            LintLanguage::En => config.lint_config.fill_with_curated(),
+            LintLanguage::Es => config.lint_config.fill_with_curated_es(),
+        }
         config.mutable_dictionary = load_dict(dictionary_path, config.dialect).await?;
 
         Ok(config)
@@ -170,8 +183,18 @@ impl Config {
     pub fn dictionary_from_user_dictionary(
         user_dictionary: MutableDictionary,
     ) -> Arc<MergedDictionary> {
+        Self::dictionary_from_user_dictionary_for_language(user_dictionary, LintLanguage::En)
+    }
+
+    pub fn dictionary_from_user_dictionary_for_language(
+        user_dictionary: MutableDictionary,
+        language: LintLanguage,
+    ) -> Arc<MergedDictionary> {
         let mut dictionary = MergedDictionary::new();
-        dictionary.add_dictionary(FstDictionary::curated());
+        match language {
+            LintLanguage::En => dictionary.add_dictionary(FstDictionary::curated()),
+            LintLanguage::Es => dictionary.add_dictionary(FstDictionary::curated_es()),
+        }
         dictionary.add_dictionary(Arc::new(user_dictionary));
 
         Arc::new(dictionary)
@@ -180,8 +203,9 @@ impl Config {
     /// Build the dictionary used by both document parsing and the linter, including enabled packs.
     pub fn create_dictionary(&self) -> Arc<MergedDictionary> {
         let mut dictionary = MergedDictionary::new();
-        dictionary.add_dictionary(Self::dictionary_from_user_dictionary(
+        dictionary.add_dictionary(Self::dictionary_from_user_dictionary_for_language(
             self.mutable_dictionary.clone(),
+            self.language,
         ));
         for pack in self.weirpacks.iter().filter(|pack| pack.enabled) {
             match pack
@@ -198,7 +222,10 @@ impl Config {
 
     /// Rebuild from enabled packs so removed rules cannot remain active. Explicit rule settings win.
     pub fn create_linter(&self) -> LintGroup {
-        let mut linter = LintGroup::new_curated(self.create_dictionary(), self.dialect);
+        let mut linter = match self.language {
+            LintLanguage::En => LintGroup::new_curated(self.create_dictionary(), self.dialect),
+            LintLanguage::Es => LintGroup::new_curated_es(self.create_dictionary()),
+        };
         for pack in self.weirpacks.iter().filter(|pack| pack.enabled) {
             match pack
                 .unpack()
@@ -259,6 +286,7 @@ impl Config {
         serde_json::to_string(&serde_json::json!({
             "weirpacks": &self.weirpacks,
             "dialect": &self.dialect,
+            "language": &self.language,
             "ignored_lints": &self.ignored_lints,
             "lint_config": &self.lint_config,
             "integrations": &self.integrations,
@@ -282,6 +310,7 @@ impl Config {
             weirpacks: deserialize_optional_field(object, "weirpacks")?.unwrap_or_default(),
             mutable_dictionary: MutableDictionary::new(),
             dialect: deserialize_field(object, "dialect")?,
+            language: deserialize_optional_field(object, "language")?.unwrap_or_default(),
             ignored_lints: deserialize_field(object, "ignored_lints")?,
             lint_config: deserialize_field(object, "lint_config")?,
             integrations: deserialize_optional_field(object, "integrations")?
